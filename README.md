@@ -1,102 +1,228 @@
-# skybotanics
-# 🌱 AI Aerial Plant Detection using Raspberry Pi & YOLOv11
+# SkyBotanics - AI-Based Aerial Plant Detection
 
-## Overview
+SkyBotanics is an aerial plant detection system designed to identify selected plant species from images captured using a Raspberry Pi camera mounted on a drone platform.
 
-This project detects plants from aerial images captured by a drone using a Raspberry Pi 4 and a Raspberry Pi Camera.
+The project combines a custom-trained YOLO11 model, ONNX Runtime inference on Raspberry Pi, Raspberry Pi Camera image capture, Pixhawk/MAVLink GPS data, and EXIF geotagging.
 
-The system performs onboard inference using a YOLOv11 model exported to ONNX format and executed with ONNX Runtime.
+## Plant Classes
 
----
+The deployed model is configured for five classes:
 
-## Features
+- Cassava
+- Betel
+- Mango
+- Hibiscus
+- Guava
 
-- Drone-based image capture
-- Raspberry Pi Camera support
-- YOLOv11 ONNX inference
-- Plant detection
-- Bounding boxes
-- Confidence scores
-- Plant counting
-- Detection image saving
-- Lightweight Raspberry Pi deployment
+## System Architecture
 
----
+```text
+                         SKYBOTANICS
+                              |
+                 +------------+------------+
+                 |                         |
+            Model Training            Drone Deployment
+                 |                         |
+            YOLO11l model              Raspberry Pi 4
+                 |                         |
+          Custom plant dataset      Raspberry Pi Camera
+                 |                         |
+             best.pt/model.pt       libcamera-still
+                 |                         |
+             ONNX export             best.onnx
+                 |                         |
+                 +-----------> ONNX Runtime
+                                      |
+                               Plant Detection
+                                      |
+                              Bounding Boxes
+                                      |
+                               Plant Detected
+                                      |
+                              Pixhawk / MAVLink
+                                      |
+                              GPS Coordinates
+                                      |
+                              EXIF Geotagging
+                                      |
+                         Geotagged Detection Image
+```
 
 ## Hardware
 
-- Raspberry Pi 4 (8GB)
+- Hexsoon EDU450 drone platform
+- Pixhawk 2.4.8 flight controller
+- Raspberry Pi 4B (8 GB)
 - Raspberry Pi Camera
-- Pixhawk 2.4.8
-- Hexsoon EDU450 Drone
-- Power Module
-
----
 
 ## Software
 
-- Python 3.11
-- OpenCV
+- Python 3.x
+- YOLO11 / Ultralytics
 - ONNX Runtime
+- OpenCV
 - NumPy
+- Pillow
+- piexif
+- pymavlink
+- Raspberry Pi `libcamera-still`
 
----
-
-## Folder Structure
+## Repository Structure
 
 ```text
-capture.py
-detector.py
-main.py
-config.py
+skybotanics/
+├── README.md
+├── LICENSE
+├── .gitignore
+├── requirements-pi.txt
+├── requirements-training.txt
+│
+├── training/
+│   └── Model_training.py
+│
+├── raspberry_pi/
+│   └── Raspberry_Pi_code.py
+│
+├── model/
+│   ├── best.onnx
+│   └── model.pt
+│
+├── docs/
+│   ├── ARCHITECTURE.md
+│   └── DEPLOYMENT.md
+│
+└── examples/
+    ├── input/
+    └── output/
 ```
 
----
+## Model Training
 
-## Installation
+The supplied training script initializes `yolo11l.pt` and trains it using `data.yaml` for 200 epochs with early stopping patience of 20.
+
+The original training configuration is preserved in `training/Model_training.py`.
+
+The dataset and `data.yaml` are intentionally not included in this repository because the supplied project files did not contain the dataset configuration.
+
+To train the model, install the training dependency:
 
 ```bash
-git clone https://github.com/<your_username>/AI-Aerial-Plant-Detection.git
-
-cd AI-Aerial-Plant-Detection
+pip install -r requirements-training.txt
 ```
 
-Install dependencies
+Then place the appropriate `data.yaml` and dataset in the training environment and run:
 
 ```bash
-pip install -r requirements.txt
+python training/Model_training.py
 ```
 
----
+## Raspberry Pi Deployment
 
-## Run
+The Raspberry Pi application uses:
+
+- `libcamera-still` to capture a 640x480 image.
+- OpenCV and NumPy for preprocessing.
+- ONNX Runtime to run `best.onnx`.
+- OpenCV NMS for filtering detections.
+- MAVLink/Pixhawk for GPS coordinates.
+- piexif to store GPS information in the output JPEG.
+
+Install dependencies on the Raspberry Pi:
 
 ```bash
-python main.py
+pip install -r requirements-pi.txt
 ```
 
----
+Make sure the trained model has been converted to the ONNX format required by the Raspberry Pi deployment, and that `Raspberry_Pi_code.py` is available.
 
-## Output
+The final trained model is maintained as:
 
-The detected image will be saved in
-
-```
-output/
+```text
+model/model.pt
 ```
 
----
+The Raspberry Pi deployment requires the corresponding ONNX deployment artifact, but that generated artifact is intentionally kept outside this GitHub repository.
 
-## Future Work
+and connects to Pixhawk using:
 
-- Real-time video inference
-- GPS integration
-- Autonomous waypoint missions
-- Crop health analysis
-- Disease detection
+```text
+/dev/ttyACM0
+baud: 57600
+```
 
----
+Run:
+
+```bash
+cd raspberry_pi
+python Raspberry_Pi_code.py
+```
+
+## Detection Output
+
+When a plant is detected, the application:
+
+1. Captures the image.
+2. Runs ONNX inference.
+3. Applies confidence filtering and NMS.
+4. Draws the detected class and confidence on the image.
+5. Reads latitude, longitude and altitude from Pixhawk.
+6. Stores latitude and longitude in the JPEG EXIF GPS fields.
+7. Saves the image under:
+
+```text
+/home/pi/detections/
+```
+
+Output filenames follow the pattern:
+
+```text
+plant_<unix_timestamp>.jpg
+```
+
+## Important Deployment Notes
+
+The current final Raspberry Pi program is a hardware-specific deployment script. It assumes:
+
+- Raspberry Pi camera utilities are installed.
+- `libcamera-still` is available.
+- Pixhawk is connected at `/dev/ttyACM0`.
+- The Pixhawk is publishing GPS information.
+- `best.onnx` is available to the process.
+- The Raspberry Pi has the required Python packages.
+
+The code supplied with this repository is preserved as the project's final implementation. No claims about model accuracy are made here because the supplied files do not contain the evaluation report or validation metrics.
+
+## Model Files
+
+The repository includes the supplied:
+
+- `model/model.pt` - final trained lightweight model selected for the project.
+
+The ONNX deployment artifact is intentionally not included in this repository.
+
+## Documentation
+
+See:
+
+- `docs/ARCHITECTURE.md` for the system architecture and data flow.
+- `docs/DEPLOYMENT.md` for Raspberry Pi setup and operation.
+
+## Future Enhancements
+
+Potential future improvements include:
+
+- Real-time video inference.
+- Improved detection result logging.
+- Numerical plant-count reporting.
+- GPS/altitude metadata logging in a CSV or database.
+- Model performance benchmarking on Raspberry Pi.
+- Web-based visualization of geotagged detections.
+- Autonomous mission integration.
 
 ## Author
 
 Nischay Gujjula
+
+## License
+
+This project is released under the MIT License. See `LICENSE`.
